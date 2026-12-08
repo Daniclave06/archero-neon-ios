@@ -20,6 +20,10 @@ export interface PlayerEntity {
   spikeCooldown: number;
   orbitAngle: number;
   orbitHitTimers: Map<number, number>;
+  walkPhase: number;
+  isMoving: boolean;
+  recoilTimer: number;
+  muzzleFlashTimer: number;
 }
 
 export type SniperPhase = 'idle' | 'aiming' | 'locked' | 'cooldown';
@@ -41,6 +45,7 @@ export interface EnemyEntity {
   bulletDamage: number;
   attackTimer: number;
   hitFlash: number;
+  walkPhase: number;
   // Sniper state
   sniperPhase: SniperPhase;
   sniperTimer: number;

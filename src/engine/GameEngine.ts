@@ -262,6 +262,10 @@ export class GameEngine {
       spikeCooldown: 0,
       orbitAngle: 0,
       orbitHitTimers: new Map(),
+      walkPhase: 0,
+      isMoving: false,
+      recoilTimer: 0,
+      muzzleFlashTimer: 0,
     };
   }
 
@@ -467,9 +471,15 @@ export class GameEngine {
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.spikeCooldown > 0) p.spikeCooldown = Math.max(0, p.spikeCooldown - dt);
     if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+    if (p.recoilTimer > 0) p.recoilTimer = Math.max(0, p.recoilTimer - dt);
+    if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
 
     const input = this.getMovementInput();
     const isMoving = Math.hypot(input.x, input.y) > 0.08;
+    p.isMoving = isMoving;
+    if (isMoving) {
+      p.walkPhase += dt * 15;
+    }
 
     p.vx = input.x * p.speed;
     p.vy = input.y * p.speed;
@@ -612,6 +622,8 @@ export class GameEngine {
       spawnBullet(angle + diagOffset, 0, 0.85);
     }
 
+    this.player.recoilTimer = 0.14;
+    this.player.muzzleFlashTimer = 0.08;
     audio.playShoot(this.weaponId);
   }
 
@@ -730,6 +742,9 @@ export class GameEngine {
 
       e.x += e.vx * dt;
       e.y += e.vy * dt;
+      if (Math.hypot(e.vx, e.vy) > 4) {
+        e.walkPhase += dt * 11;
+      }
 
       // Keep inside arena & resolve obstacles
       e.x = clamp(e.x, WALL_THICKNESS + e.radius, ARENA_WIDTH - WALL_THICKNESS - e.radius);
@@ -1460,6 +1475,7 @@ export class GameEngine {
       room: this.room,
       doorOpen: this.doorOpen,
       player: this.player,
+      weaponId: this.weaponId,
       enemies: this.enemies,
       projectiles: this.projectiles,
       pickups: this.pickups,

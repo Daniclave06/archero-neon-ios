@@ -4,7 +4,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
   pulse_rifle: {
     id: 'pulse_rifle',
     name: 'Rifle de Pulso',
-    description: 'Equilibrado y fiable. Alta cadencia de ráfagas de plasma azul.',
+    description: 'Equilibrado y fiable. Alta cadencia de ráfagas rápidas.',
     unlockCost: 0,
     baseUpgradeCost: 60,
     maxLevel: 15,
@@ -21,7 +21,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     wallBounce: 0,
     boomerang: false,
     critChanceBonus: 0,
-    color: '#00f0ff',
+    color: '#38bdf8',
   },
   tactical_shotgun: {
     id: 'tactical_shotgun',
@@ -43,7 +43,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     wallBounce: 0,
     boomerang: false,
     critChanceBonus: 0.04,
-    color: '#ff7b29',
+    color: '#f97316',
   },
   railgun: {
     id: 'railgun',
@@ -65,7 +65,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     wallBounce: 0,
     boomerang: false,
     critChanceBonus: 0.25,
-    color: '#e879f9',
+    color: '#a855f7',
   },
   plasma_disc: {
     id: 'plasma_disc',
@@ -87,7 +87,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     wallBounce: 2,
     boomerang: true,
     critChanceBonus: 0.08,
-    color: '#39ff14',
+    color: '#10b981',
   },
 };
 

@@ -32,15 +32,16 @@ export type EnemyType =
 export interface WorldPalette {
   bg: string;
   floor: string;
+  floorAlt: string;
   grid: string;
-  wallFill: string;
-  wallStroke: string;
-  pillarFill: string;
-  pillarStroke: string;
+  wallTop: string;
+  wallFront: string;
+  pillarTop: string;
+  pillarFront: string;
   spikeFill: string;
   spikeStroke: string;
   accent: string;
-  accentGlow: string;
+  accentDark: string;
   doorClosed: string;
   doorOpen: string;
 }
@@ -95,12 +96,15 @@ export interface TalentConfig {
   color: string;
 }
 
+export type SkillRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
 export interface RogueliteSkillConfig {
   id: RogueliteSkillId;
   name: string;
   description: string;
   icon: string;
   color: string;
+  rarity: SkillRarity;
   maxStacks: number;
 }
 

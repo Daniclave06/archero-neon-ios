@@ -5,12 +5,15 @@ import {
   getWeaponFireRate,
   getWeaponUpgradeCost,
   WEAPON_LIST,
+  WEAPONS,
 } from '../data/weapons';
 import { getWorldById, WORLDS } from '../data/worlds';
 import { audio } from '../engine/audio';
 import { hapticLightTap } from '../engine/native';
+import { drawPlayerCharacter } from '../render/characterRenderer';
+import { COIN_SVG, getWeaponSvg } from './skillIcons';
 
-export type MenuTab = 'play' | 'armory' | 'talents';
+export type MenuTab = 'armory' | 'play' | 'talents';
 
 export interface MenuCallbacks {
   onStartRun: () => void;
@@ -21,8 +24,10 @@ export interface MenuCallbacks {
 
 export class MainMenu {
   private activeTab: MenuTab = 'play';
+  private previewWorldId: number;
   private meta: MetaProgress;
   private activeRun: ActiveRunState | null;
+  private lobbyRafId: number | null = null;
 
   constructor(
     private root: HTMLElement,
@@ -32,50 +37,51 @@ export class MainMenu {
   ) {
     this.meta = meta;
     this.activeRun = activeRun;
+    this.previewWorldId = meta.selectedWorld;
     this.render();
   }
 
-  public updateData(meta: MetaProgress, activeRun: ActiveRunState | null): void {
-    this.meta = meta;
-    this.activeRun = activeRun;
-    this.render();
+  public destroy(): void {
+    this.stopLobbyAnimation();
+  }
+
+  private stopLobbyAnimation(): void {
+    if (this.lobbyRafId !== null) {
+      cancelAnimationFrame(this.lobbyRafId);
+      this.lobbyRafId = null;
+    }
   }
 
   private render(): void {
-    const selectedWorld = getWorldById(this.meta.selectedWorld);
+    this.stopLobbyAnimation();
+
+    const totalTalents = Object.values(this.meta.talentLevels).reduce((a, b) => a + b, 0);
 
     this.root.innerHTML = `
       <div class="app-shell">
-        <header class="top-header">
-          <div class="brand-title">Neon Pulse</div>
-          <div class="header-actions">
-            <div class="coin-pill">◈ <span id="menu-coins">${this.meta.coins}</span></div>
-            <button class="icon-btn" id="btn-menu-mute" aria-label="Silenciar">
+        <header class="lobby-topbar">
+          <div class="level-badge-pill">
+            <span class="level-badge-dot">${this.meta.selectedWorld}</span>
+            <span class="game-stroke">MUNDO ${this.meta.selectedWorld} · ${totalTalents}✦</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="coin-pill">${COIN_SVG} <span class="game-stroke">${this.meta.coins}</span></div>
+            <button class="chunky-icon-btn" id="btn-menu-mute" aria-label="Silenciar">
               ${this.meta.muted ? '🔇' : '🔊'}
             </button>
           </div>
         </header>
 
-        <main class="menu-scroll" id="menu-content"></main>
-
-        ${
-          this.activeTab === 'play'
-            ? `<div class="play-footer">
-                <button class="btn btn-primary btn-play-big" id="btn-start-run">
-                  Jugar · ${selectedWorld.name}
-                </button>
-              </div>`
-            : ''
-        }
+        <div id="tab-viewport" style="flex:1; display:flex; flex-direction:column; min-height:0;"></div>
 
         <nav class="bottom-nav">
-          <button class="nav-tab ${this.activeTab === 'play' ? 'active' : ''}" data-tab="play">
-            <span class="nav-icon">▶</span>
-            <span>Jugar</span>
-          </button>
           <button class="nav-tab ${this.activeTab === 'armory' ? 'active' : ''}" data-tab="armory">
             <span class="nav-icon">⚔</span>
             <span>Armería</span>
+          </button>
+          <button class="nav-tab ${this.activeTab === 'play' ? 'active' : ''}" data-tab="play">
+            <span class="nav-icon">▶</span>
+            <span>Jugar</span>
           </button>
           <button class="nav-tab ${this.activeTab === 'talents' ? 'active' : ''}" data-tab="talents">
             <span class="nav-icon">✦</span>
@@ -85,16 +91,15 @@ export class MainMenu {
       </div>
     `;
 
-    const content = this.root.querySelector<HTMLElement>('#menu-content')!;
+    const viewport = this.root.querySelector<HTMLElement>('#tab-viewport')!;
     if (this.activeTab === 'play') {
-      this.renderPlayTab(content);
+      this.renderLobbyTab(viewport);
     } else if (this.activeTab === 'armory') {
-      this.renderArmoryTab(content);
+      this.renderArmoryTab(viewport);
     } else {
-      this.renderTalentsTab(content);
+      this.renderTalentsTab(viewport);
     }
 
-    // Bind header & nav events
     this.root.querySelector('#btn-menu-mute')?.addEventListener('click', () => {
       audio.unlock();
       this.meta.muted = !this.meta.muted;
@@ -113,83 +118,96 @@ export class MainMenu {
         this.render();
       });
     });
-
-    this.root.querySelector('#btn-start-run')?.addEventListener('click', () => {
-      audio.unlock();
-      audio.playUiTap();
-      hapticLightTap();
-      this.callbacks.onStartRun();
-    });
   }
 
-  private renderPlayTab(container: HTMLElement): void {
-    let html = '';
+  private renderLobbyTab(container: HTMLElement): void {
+    const world = getWorldById(this.previewWorldId);
+    const unlocked = this.meta.unlockedWorlds.includes(world.id);
+    const cleared = this.meta.clearedWorlds.includes(world.id);
+    const bestRoom = this.meta.bestRoomByWorld[world.id] ?? 0;
+    const weapon = WEAPONS[this.meta.selectedWeapon];
+    const weaponLvl = this.meta.weaponLevels[weapon.id] ?? 1;
 
-    if (this.activeRun) {
-      const runWorld = getWorldById(this.activeRun.worldId);
-      html += `
-        <div class="resume-card">
-          <div class="resume-row">
-            <div>
-              <div class="resume-title">Partida guardada en curso</div>
-              <div class="resume-sub">
-                ${runWorld.name} · Sala ${this.activeRun.roomIndex}/10 · HP ${Math.ceil(this.activeRun.playerHp)}/${this.activeRun.playerMaxHp} · ◈ ${this.activeRun.runCoins}
+    container.innerHTML = `
+      <div class="lobby-body">
+        <div class="world-selector-bar">
+          <button class="world-arrow-btn" id="btn-world-prev" ${world.id <= 1 ? 'disabled' : ''}>◀</button>
+          <div class="world-banner-card">
+            <div class="world-banner-title">
+              <span class="world-color-chip" style="background:${world.palette.floor}"></span>
+              <span>${world.id}. ${world.name}</span>
+            </div>
+            <div class="world-banner-meta">
+              <span>${world.subtitle}</span>
+              <span>·</span>
+              <span>${cleared ? '✓ Completado' : unlocked ? `Récord ${bestRoom}/10` : `🔒 Completa M${world.id - 1}`}</span>
+            </div>
+          </div>
+          <button class="world-arrow-btn" id="btn-world-next" ${world.id >= WORLDS.length ? 'disabled' : ''}>▶</button>
+        </div>
+
+        <div class="pedestal-stage">
+          <canvas class="lobby-hero-canvas" id="lobby-hero-canvas"></canvas>
+          <div class="equipped-weapon-pill">${weapon.name} · Nv.${weaponLvl}</div>
+        </div>
+
+        ${
+          this.activeRun
+            ? `
+            <div class="resume-strip">
+              <div class="resume-strip-info">
+                Partida guardada: <b>M${this.activeRun.worldId} · Sala ${this.activeRun.roomIndex}/10</b>
+              </div>
+              <div class="btn-row">
+                <button class="btn-3d blue" id="btn-resume-run" style="padding:7px 12px; font-size:12px;">Continuar</button>
+                <button class="btn-3d red" id="btn-discard-run" style="padding:7px 10px; font-size:12px;">✕</button>
               </div>
             </div>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-primary" style="flex:1" id="btn-resume-run">Continuar Sala ${this.activeRun.roomIndex}</button>
-            <button class="btn btn-danger" id="btn-discard-run">Descartar</button>
-          </div>
-        </div>
-      `;
-    }
+          `
+            : ''
+        }
 
-    html += `<div class="section-label">Selecciona Capítulo (10 Salas por Mundo)</div>`;
-
-    for (const w of WORLDS) {
-      const unlocked = this.meta.unlockedWorlds.includes(w.id);
-      const cleared = this.meta.clearedWorlds.includes(w.id);
-      const bestRoom = this.meta.bestRoomByWorld[w.id] ?? 0;
-      const selected = this.meta.selectedWorld === w.id;
-
-      html += `
-        <div class="card ${selected ? 'selected' : ''} ${!unlocked ? 'locked' : ''}"
-             style="--world-accent:${w.palette.accent}; border-left: 4px solid ${w.palette.accent}"
-             data-world-id="${w.id}">
-          <div class="card-head">
-            <div>
-              <div class="card-title">${w.id}. ${w.name}</div>
-              <div class="card-sub">${w.subtitle} · ${w.description}</div>
-            </div>
-            ${
-              cleared
-                ? `<span class="badge done">Completado</span>`
-                : unlocked
-                ? `<span class="badge accent">Récord ${bestRoom}/10</span>`
-                : `<span class="badge">Completa M${w.id - 1}</span>`
-            }
-          </div>
-          <div class="stats-grid">
-            <span>◈ Oro x${w.goldMultiplier.toFixed(1)}</span>
-            <span>⚡ Dificultad x${w.difficultyScale.toFixed(1)}</span>
-            <span>☠ Jefe: ${w.bossName}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    html += `
-      <div class="card">
-        <div class="card-title" style="font-size:13px">Controles</div>
-        <div class="card-sub">
-          Móvil: desliza con un pulgar para moverte y esquivar; suelta el dedo para apuntar y disparar automáticamente.
-          PC: teclas WASD o Flechas.
-        </div>
+        <button class="btn-3d gold btn-play-huge" id="btn-start-run" ${!unlocked ? 'disabled' : ''}>
+          ${unlocked ? 'JUGAR' : `BLOQUEADO (M${world.id - 1})`}
+        </button>
       </div>
     `;
 
-    container.innerHTML = html;
+    container.querySelector('#btn-world-prev')?.addEventListener('click', () => {
+      if (this.previewWorldId <= 1) return;
+      audio.unlock();
+      audio.playUiTap();
+      hapticLightTap();
+      this.previewWorldId--;
+      if (this.meta.unlockedWorlds.includes(this.previewWorldId)) {
+        this.meta.selectedWorld = this.previewWorldId;
+        this.callbacks.onMetaChanged(this.meta);
+      }
+      this.render();
+    });
+
+    container.querySelector('#btn-world-next')?.addEventListener('click', () => {
+      if (this.previewWorldId >= WORLDS.length) return;
+      audio.unlock();
+      audio.playUiTap();
+      hapticLightTap();
+      this.previewWorldId++;
+      if (this.meta.unlockedWorlds.includes(this.previewWorldId)) {
+        this.meta.selectedWorld = this.previewWorldId;
+        this.callbacks.onMetaChanged(this.meta);
+      }
+      this.render();
+    });
+
+    container.querySelector('#btn-start-run')?.addEventListener('click', () => {
+      if (!unlocked) return;
+      audio.unlock();
+      audio.playUiTap();
+      hapticLightTap();
+      this.meta.selectedWorld = world.id;
+      this.callbacks.onMetaChanged(this.meta);
+      this.callbacks.onStartRun();
+    });
 
     container.querySelector('#btn-resume-run')?.addEventListener('click', () => {
       audio.unlock();
@@ -206,22 +224,89 @@ export class MainMenu {
       this.render();
     });
 
-    container.querySelectorAll<HTMLElement>('[data-world-id]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const wid = Number(el.dataset.worldId);
-        if (!this.meta.unlockedWorlds.includes(wid)) return;
-        audio.unlock();
-        audio.playUiTap();
-        hapticLightTap();
-        this.meta.selectedWorld = wid;
-        this.callbacks.onMetaChanged(this.meta);
-        this.render();
+    const canvas = container.querySelector<HTMLCanvasElement>('#lobby-hero-canvas');
+    if (canvas) {
+      this.startLobbyHeroLoop(canvas, world);
+    }
+  }
+
+  private startLobbyHeroLoop(canvas: HTMLCanvasElement, world: ReturnType<typeof getWorldById>): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const start = performance.now();
+    const drawFrame = (now: number) => {
+      if (!canvas.isConnected) return;
+      const t = (now - start) / 1000;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth || 320;
+      const h = canvas.clientHeight || 220;
+
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h * 0.56;
+
+      // 2.5D Stone/World Pedestal
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 44, 78, 25, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pedestal front cylinder wall
+      ctx.fillStyle = world.palette.pillarFront;
+      ctx.strokeStyle = '#1a1c2c';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 34, 70, 22, 0, 0, Math.PI);
+      ctx.lineTo(cx - 70, cy + 16);
+      ctx.ellipse(cx, cy + 16, 70, 22, 0, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Pedestal top disc
+      ctx.fillStyle = world.palette.floor;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 16, 70, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner decorative ring
+      ctx.strokeStyle = world.palette.pillarTop;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 16, 52, 15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Live animated chibi hero standing on pedestal
+      const gentleLook = Math.PI * 0.5 + Math.sin(t * 1.4) * 0.42;
+      drawPlayerCharacter(ctx, {
+        x: cx,
+        y: cy - 10,
+        aimAngle: gentleLook,
+        walkPhase: 0,
+        isMoving: false,
+        weaponId: this.meta.selectedWeapon,
+        recoil: 0,
+        muzzleFlash: 0,
+        scale: 2.35,
+        time: t,
       });
-    });
+
+      this.lobbyRafId = requestAnimationFrame(drawFrame);
+    };
+
+    this.lobbyRafId = requestAnimationFrame(drawFrame);
   }
 
   private renderArmoryTab(container: HTMLElement): void {
-    let html = `<div class="section-label">Armamento Cibernético</div>`;
+    let html = `<main class="menu-scroll"><div class="section-header-pill">Armería de Combate</div>`;
 
     for (const w of WEAPON_LIST) {
       const unlocked = this.meta.unlockedWeapons.includes(w.id);
@@ -233,41 +318,35 @@ export class MainMenu {
       const isMax = lvl >= w.maxLevel;
 
       html += `
-        <div class="card ${equipped ? 'selected' : ''}" style="--world-accent:${w.color}; border-left:4px solid ${w.color}">
-          <div class="card-head">
-            <div>
-              <div class="card-title">${w.name} ${unlocked ? `<span style="color:${w.color}">Nv.${lvl}</span>` : ''}</div>
-              <div class="card-sub">${w.description}</div>
+        <div class="cartoon-card ${equipped ? 'equipped' : ''}">
+          <div class="card-top-row">
+            <div class="card-icon-box" style="background:${w.color}22">${getWeaponSvg(w.id)}</div>
+            <div style="flex:1">
+              <div class="card-title-dark">${w.name} ${unlocked ? `· Nv.${lvl}` : ''}</div>
+              <div class="card-desc-dark">${w.description}</div>
             </div>
-            ${
-              equipped
-                ? `<span class="badge done">Equipada</span>`
-                : unlocked
-                ? `<span class="badge accent">Desbloqueada</span>`
-                : `<span class="badge gold">◈ ${w.unlockCost}</span>`
-            }
           </div>
-          <div class="stats-grid">
-            <span>⚔ Daño: <b>${dmg}${w.pellets > 1 ? `×${w.pellets}` : ''}</b></span>
-            <span>» Cadencia: <b>${rate}/s</b></span>
-            ${w.critChanceBonus > 0 ? `<span>◎ Crit: +${Math.round(w.critChanceBonus * 100)}%</span>` : ''}
-            ${w.boomerang ? `<span>⤾ Ida y vuelta</span>` : ''}
-            ${w.pierce > 0 && !w.boomerang ? `<span>↣ Perforante</span>` : ''}
+          <div class="stat-chips">
+            <span class="stat-chip">⚔ Daño: ${dmg}${w.pellets > 1 ? `×${w.pellets}` : ''}</span>
+            <span class="stat-chip">» ${rate}/s</span>
+            ${w.critChanceBonus > 0 ? `<span class="stat-chip highlight">◎ Crit +${Math.round(w.critChanceBonus * 100)}%</span>` : ''}
+            ${w.boomerang ? `<span class="stat-chip highlight">⤾ Ida y vuelta</span>` : ''}
+            ${w.pierce > 0 && !w.boomerang ? `<span class="stat-chip highlight">↣ Perforante</span>` : ''}
           </div>
           <div class="btn-row">
             ${
               !unlocked
-                ? `<button class="btn btn-gold" style="flex:1" data-unlock-weapon="${w.id}" ${
+                ? `<button class="btn-3d gold" style="flex:1" data-unlock-weapon="${w.id}" ${
                     this.meta.coins < w.unlockCost ? 'disabled' : ''
-                  }>Desbloquear (◈ ${w.unlockCost})</button>`
+                  }>Desbloquear (${w.unlockCost})</button>`
                 : `
-                  <button class="btn ${equipped ? 'btn-secondary' : 'btn-primary'}" style="flex:1"
+                  <button class="btn-3d ${equipped ? 'slate' : 'blue'}" style="flex:1"
                     data-equip-weapon="${w.id}" ${equipped ? 'disabled' : ''}>
-                    ${equipped ? 'Equipada' : 'Equipar'}
+                    ${equipped ? '✓ Equipada' : 'Equipar'}
                   </button>
-                  <button class="btn btn-gold" style="flex:1" data-upgrade-weapon="${w.id}"
+                  <button class="btn-3d green" style="flex:1" data-upgrade-weapon="${w.id}"
                     ${isMax || this.meta.coins < upgCost ? 'disabled' : ''}>
-                    ${isMax ? 'Nivel Máx' : `Mejorar (◈ ${upgCost})`}
+                    ${isMax ? 'Nivel Máx' : `Mejorar (${upgCost})`}
                   </button>
                 `
             }
@@ -276,6 +355,7 @@ export class MainMenu {
       `;
     }
 
+    html += `</main>`;
     container.innerHTML = html;
 
     container.querySelectorAll<HTMLButtonElement>('[data-unlock-weapon]').forEach((btn) => {
@@ -324,7 +404,7 @@ export class MainMenu {
   }
 
   private renderTalentsTab(container: HTMLElement): void {
-    let html = `<div class="section-label">Mejoras Permanentes</div>`;
+    let html = `<main class="menu-scroll"><div class="section-header-pill">Talentos Permanentes</div>`;
 
     for (const t of TALENT_LIST) {
       const lvl = this.meta.talentLevels[t.id] ?? 0;
@@ -333,24 +413,28 @@ export class MainMenu {
       const totalBonus = Number((lvl * t.effectPerLevel).toFixed(1));
 
       html += `
-        <div class="card" style="border-left: 4px solid ${t.color}">
-          <div class="card-head">
-            <div>
-              <div class="card-title">${t.icon} ${t.name} <span style="color:${t.color}">Nv.${lvl}/${t.maxLevel}</span></div>
-              <div class="card-sub">${t.description}</div>
+        <div class="cartoon-card">
+          <div class="card-top-row">
+            <div class="card-icon-box" style="background:${t.color}28; color:${t.color}">${t.icon}</div>
+            <div style="flex:1">
+              <div class="card-title-dark">${t.name} · Nv.${lvl}/${t.maxLevel}</div>
+              <div class="card-desc-dark">${t.description}</div>
             </div>
-            <span class="badge accent">+${totalBonus} ${t.unit}</span>
+          </div>
+          <div class="stat-chips">
+            <span class="stat-chip highlight">Bono actual: +${totalBonus} ${t.unit}</span>
           </div>
           <div class="btn-row">
-            <button class="btn btn-gold" style="flex:1" data-upgrade-talent="${t.id}"
+            <button class="btn-3d blue" style="flex:1" data-upgrade-talent="${t.id}"
               ${isMax || this.meta.coins < cost ? 'disabled' : ''}>
-              ${isMax ? 'Nivel Máximo' : `Mejorar +${t.effectPerLevel}${t.unit} (◈ ${cost})`}
+              ${isMax ? 'Nivel Máximo' : `Mejorar +${t.effectPerLevel}${t.unit} (${cost})`}
             </button>
           </div>
         </div>
       `;
     }
 
+    html += `</main>`;
     container.innerHTML = html;
 
     container.querySelectorAll<HTMLButtonElement>('[data-upgrade-talent]').forEach((btn) => {

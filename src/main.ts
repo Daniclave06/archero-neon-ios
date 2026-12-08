@@ -18,6 +18,7 @@ class AppController {
   private root: HTMLElement;
   private meta!: MetaProgress;
   private activeRun: ActiveRunState | null = null;
+  private menu: MainMenu | null = null;
   private hud: GameHUD | null = null;
   private engine: GameEngine | null = null;
   private paused = false;
@@ -37,7 +38,7 @@ class AppController {
 
   private showMainMenu(): void {
     this.teardownGame();
-    new MainMenu(this.root, this.meta, this.activeRun, {
+    this.menu = new MainMenu(this.root, this.meta, this.activeRun, {
       onStartRun: () => this.startGameplay(false),
       onResumeRun: () => this.startGameplay(true),
       onDiscardRun: () => {
@@ -52,6 +53,8 @@ class AppController {
   }
 
   private startGameplay(resume: boolean): void {
+    this.menu?.destroy();
+    this.menu = null;
     this.paused = false;
 
     this.hud = new GameHUD(this.root, this.meta.muted, {

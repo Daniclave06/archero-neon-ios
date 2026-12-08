@@ -234,6 +234,7 @@ export function createEnemyFromSpec(
     vx: 0,
     vy: 0,
     hitFlash: 0,
+    walkPhase: Math.random() * Math.PI * 2,
     sniperPhase: 'idle' as const,
     sniperTimer: 0.9 + Math.random() * 0.7,
     sniperTargetX: spec.x,

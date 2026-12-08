@@ -1,0 +1,216 @@
+================================================================================
+INSTINTO - DOCUMENTACION TECNICA Y DE DISENO COMPLETA (BLOC DE NOTAS)
+================================================================================
+
+Nombre del juego: Instinto
+Genero: Accion Roguelite 2D Top-Down estilo Archero (movimiento para esquivar,
+        pararse para auto-apuntar y disparar).
+Estetica: Cartoon / Chibi 2.5D estilo juego movil comercial (contornos gruesos
+          #1a1c2c, sombras ovaladas en el suelo, suelos procedurales por mundo,
+          muros y pilares en falso 3D, botones 3D chunky y cartas de habilidad).
+Plataformas objetivo:
+  - PWA (Progressive Web App) 100% offline para iOS Safari / Android / PC
+  - App nativa iOS mediante Capacitor (lista para Xcode / App Store)
+
+URL de produccion (GitHub Pages):
+  https://daniclave06.github.io/archero-neon-ios/
+Repositorio GitHub:
+  https://github.com/Daniclave06/archero-neon-ios
+
+--------------------------------------------------------------------------------
+1. STACK TECNOLOGICO Y ARQUITECTURA DE ARCHIVOS
+--------------------------------------------------------------------------------
+Tecnologias principales:
+  - TypeScript 5.7 (strict mode, noUnusedLocals, noUnusedParameters)
+  - HTML5 Canvas 2D (60 FPS estables con requestAnimationFrame y delta time)
+  - Vite 6 + vite-plugin-pwa 2.0 (Workbox generateSW, autoUpdate, precache total)
+  - Web Audio API (audio 100% procedural sin archivos mp3/wav externos)
+  - Capacitor 7 (@capacitor/core, @capacitor/cli, @capacitor/ios)
+  - Plugins Capacitor: @capacitor/preferences, @capacitor/haptics, @capacitor/status-bar
+  - 100% offline: cero peticiones externas ni dependencias por CDN.
+
+Estructura del proyecto:
+  index.html                     -> Viewport mobile, meta tags iOS PWA e icono
+  vite.config.ts                 -> Config Vite, base: './', VitePWA y manifest
+  capacitor.config.ts            -> appId: com.neonpulse.archero, appName: Instinto
+  package.json                   -> Scripts dev, build, cap:sync, cap:add:ios, cap:open:ios
+  public/icon-192.png            -> Icono PWA 192x192
+  public/icon-512.png            -> Icono PWA 512x512
+  .github/workflows/deploy.yml   -> CI/CD automatico a GitHub Pages en push a main
+  ios/                           -> Proyecto Xcode nativo de Capacitor (orientacion Portrait)
+
+  src/
+    main.ts                      -> AppController (flujo Lobby <-> Partida, autoguardado)
+    styles/main.css              -> Estilos cartoon mobile, botones 3D, safe-area-inset
+    data/
+      types.ts                   -> Interfaces globales (MetaProgress, ActiveRunState, etc.)
+      worlds.ts                  -> Definicion de los 5 mundos y paletas
+      weapons.ts                 -> Definicion de las 4 armas y formulas de nivel
+      talents.ts                 -> Definicion de los 5 talentos permanentes
+      skills.ts                  -> Definicion de las 11 habilidades roguelite y roll 1-de-3
+    entities/
+      types.ts                   -> Entidades en tiempo real y constantes de arena (450x800)
+      roomGenerator.ts           -> Plantillas de obstaculos, oleadas y creacion de enemigos
+    engine/
+      GameEngine.ts              -> Bucle principal, fisicas, IA, combate, drops, autoguardado
+      Renderer.ts                -> Pipeline de renderizado Canvas 2D + barra HP sobre jugador
+      math.ts                    -> Vectores, colision circulo-AABB, raycast y linea de vision
+      audio.ts                   -> Sintetizador procedural Web Audio API con mute
+      native.ts                  -> Wrappers seguros de StatusBar y Haptics (Capacitor/Safari)
+    render/
+      characterRenderer.ts       -> Dibujo chibi por capas del heroe y armas equipadas
+      enemyRenderer.ts           -> Dibujo unico para cada tipo de enemigo, jefe y telegrafos
+      worldRenderer.ts           -> Cache offscreen de suelos por mundo y bloques 2.5D
+    storage/
+      saveSystem.ts              -> Guardado nativo (@capacitor/preferences) + fallback localStorage
+    ui/
+      MainMenu.ts                -> Lobby con pedestal animado en vivo, Armeria y Talentos
+      GameHUD.ts                 -> HUD superior (XP, nivel, sala, monedas, pausa, jefe, level-up)
+      skillIcons.ts              -> Iconos SVG cartoon para habilidades, armas y monedas
+
+--------------------------------------------------------------------------------
+2. CONTROLES Y MECANICAS DE GAMEPLAY (ESTILO ARCHERO)
+--------------------------------------------------------------------------------
+Controles:
+  - Movil / Tactil: Joystick virtual flotante en cualquier punto donde toque el dedo.
+  - PC (pruebas): Teclas WASD o Flechas de direccion.
+
+Mecanica principal:
+  - Mientras el jugador se mueve (input > 0.08): esquiva y no dispara.
+  - Al soltar el dedo / quedarse quieto: auto-apunta y dispara automaticamente al
+    enemigo mas cercano que tenga linea de vision despejada (hasLineOfSight, sin
+    muros ni pilares de por medio).
+
+Arena y Salas:
+  - Dimension logica: 450 x 800 px (relacion 9:16), muros perimetrales de 18 px
+    y puerta superior centrada de 88 px de ancho.
+  - Obstaculos: muros solidos y pilares en falso 3D (bloquean movimiento y disparos
+    salvo rebote en muros) + trampas de pinchos en el suelo (daño periodico al pisar).
+  - Al eliminar a todos los enemigos/oleadas de la sala:
+    1. Todas las monedas y gemas de XP en el suelo se magnetizan hacia el jugador.
+    2. Se abre la puerta superior (en salas 1-9). Al cruzarla se pasa a la siguiente sala.
+    3. La partida se autoguarda automaticamente (al iniciar sala, elegir habilidad,
+       despejar sala o pulsar Guardar y Salir) para retomar en la misma sala.
+
+Estadisticas base del jugador:
+  - Vida inicial: 120 + (nivel talento Blindaje Vital * 25)
+  - Velocidad de movimiento: 205 px/s
+  - Critico base: 5% + bonus de arma + talento + habilidad (tope 90%, dano x2.0)
+  - XP inicial por nivel: 30; siguiente nivel = Math.round(xpToNext * 1.28 + 16)
+
+--------------------------------------------------------------------------------
+3. PROGRESION: 5 MUNDOS / CAPITULOS (10 SALAS CADA UNO)
+--------------------------------------------------------------------------------
+Cada mundo tiene 10 salas:
+  - Salas normales (1 oleada): Salas 1, 2, 6
+  - Salas de oleadas (2-3 oleadas seguidas): Salas 3, 4, 7 (2 oleadas); Salas 8, 9 (3 oleadas)
+  - Sala 5: Mini-Boss + escoltas
+  - Sala 10: Boss Final (con barra de vida estilo arcade en la parte superior)
+Al completar la Sala 10 de un mundo, se desbloquea el siguiente mundo.
+
+Lista de Mundos:
+  1. Prado Antiguo (Ruinas de Piedra)
+     - Suelo: Prado verde y losas grises | Mini-Boss: Rey Goblin | Boss: Golem del Bosque
+     - Dificultad: x1.0 | Oro: x1.0 | XP: x1.0
+  2. Templo Dorado (Desierto de Arena)
+     - Suelo: Arena ocre y ladrillos de arenisca | Mini-Boss: Capitan Duna | Boss: Faraon Escorpion
+     - Dificultad: x1.55 | Oro: x1.45 | XP: x1.3
+  3. Catacumbas (Mazmorra Profunda)
+     - Suelo: Piedra azulada oscura | Mini-Boss: Alcaide Oseo | Boss: Senor de la Cripta
+     - Dificultad: x2.25 | Oro: x2.0 | XP: x1.65
+  4. Fortaleza Lava (Crater del Volcan)
+     - Suelo: Roca basaltica y grietas de magma naranja | Mini-Boss: Bruto Magmatico | Boss: Titan de Obsidiana
+     - Dificultad: x3.1 | Oro: x2.75 | XP: x2.1
+  5. Templo Glacial (Tundra Helada)
+     - Suelo: Nieve y baldosas de hielo azul claro | Mini-Boss: Yeti Blindado | Boss: Emperador Glacial
+     - Dificultad: x4.2 | Oro: x3.8 | XP: x2.6
+
+--------------------------------------------------------------------------------
+4. ENEMIGOS Y PATRONES DE JEFES (7 TIPOS)
+--------------------------------------------------------------------------------
+Escalado por sala y mundo: scale = world.difficultyScale * (1 + (roomIndex - 1) * 0.085)
+
+  1. Perseguidor (chaser) - Goblin verde con cuernos y porra:
+     - HP base: 52 | Velocidad: 108 + worldId*7 | Dano contacto: 14 | Persigue al jugador.
+  2. Tirador basico (shooter) - Esqueleto encapuchado con arco:
+     - HP base: 46 | Velocidad: 62 + worldId*4 | Dano bala: 13 | Mantiene distancia y dispara
+       proyectiles simples si tiene linea de vision.
+  3. Escopetero (shotgunner) - Orco bruto con hombreras y trabuco:
+     - HP base: 74 | Velocidad: 54 + worldId*4 | Dano bala: 11 | Dispara abanico de 4 perdigones.
+  4. Francotirador (sniper) - Asesino encapuchado oscuro con rifle largo:
+     - HP base: 44 | Velocidad: 48 | Dano bala: 22 | Muestra laser rojo de aviso (apunta 0.85s,
+       fija 0.34s) antes de lanzar disparo ultrarrapido (540 px/s).
+  5. Kamikaze (kamikaze) - Bomba andante con patas y mecha con chispas:
+     - HP base: 38 | Velocidad: 136 + worldId*8 | Dano explosion: 24 | Parpadea en rojo y muestra
+       circulo de peligro al acercarse (<64 px, mecha 0.42s) y explota en area (radio 78 px).
+  6. Mini-Boss (miniboss - Sala 5):
+     - HP base: 480 | Velocidad: 74 + worldId*5 | Dano bala: 15 | Alterna abanico (5 balas),
+       embestida con aviso rojo en el suelo y anillo de 10 proyectiles.
+  7. Boss Final (boss - Sala 10):
+     - HP base: 1050 | Velocidad: 82 + worldId*6 | Dano bala: 17 | Alterna abanico (7 balas),
+       embestida rapida (410 px/s) con telegrafo rojo en el suelo y anillo de 14 proyectiles.
+
+--------------------------------------------------------------------------------
+5. ARMERIA (4 ARMAS DESBLOQUEABLES Y MEJORABLES HASTA NV. 15)
+--------------------------------------------------------------------------------
+Formula de mejora:
+  - Dano(nivel) = Math.round(baseDamage + (nivel - 1) * damagePerLevel)
+  - Cadencia(nivel) = fireRate + (nivel - 1) * fireRatePerLevel
+  - Coste mejora = Math.round(baseUpgradeCost * Math.pow(1.38, nivelActual - 1))
+
+  1. Rifle de Pulso (pulse_rifle) [Inicial - Gratis]:
+     - Dano: 24 (+6/nv) | Cadencia: 2.7/s (+0.14/nv) | Vel: 640 | Rango: 700
+     - Coste mejora base: 60 | Equilibrado y de alta cadencia.
+  2. Escopeta Tactica (tactical_shotgun) [Desbloqueo: 350 monedas]:
+     - Dano: 14 x 5 perdigones (+3.5/nv) | Cadencia: 1.55/s (+0.09/nv) | Vel: 560 | Rango: 330
+     - Critico bonus: +4% | Coste mejora base: 85 | Disparo en cono devastador de cerca.
+  3. Railgun (railgun) [Desbloqueo: 750 monedas]:
+     - Dano: 62 (+15/nv) | Cadencia: 0.95/s (+0.06/nv) | Vel: 980 | Rango: 920
+     - Perforante (atraviesa enemigos) | Critico bonus: +25% | Coste mejora base: 110.
+  4. Disco Plasma (plasma_disc) [Desbloqueo: 1200 monedas]:
+     - Dano: 32 (+8/nv) | Cadencia: 1.45/s (+0.09/nv) | Vel: 520 | Rango: 460
+     - Bumeran + 2 rebotes en muros | Critico bonus: +8% | Daña a la ida y a la vuelta.
+
+--------------------------------------------------------------------------------
+6. TALENTOS PERMANENTES (MENU INFERIOR -> TALENTOS)
+--------------------------------------------------------------------------------
+Formula de coste: Math.round(baseCost + nivelActual * costStep * Math.pow(1.12, nivelActual))
+
+  1. Blindaje Vital (max_hp):       Max Nv.20 | +25 HP/nv    | Base: 50  (+45 paso)
+  2. Nucleo de Potencia (base_damage): Max Nv.20 | +6% dano/nv  | Base: 65  (+55 paso)
+  3. Reflejos Ciberneticos (attack_speed): Max Nv.15 | +5% vel/nv | Base: 75  (+65 paso)
+  4. Mira Laser (crit_chance):      Max Nv.15 | +2.5% crit/nv| Base: 80  (+70 paso)
+  5. Extractor de Datos (extra_gold): Max Nv.15 | +10% oro/nv  | Base: 60  (+60 paso)
+
+--------------------------------------------------------------------------------
+7. HABILIDADES ROGUELITE EN PARTIDA (11 HABILIDADES, ELECCION 1 DE 3 AL SUBIR NIVEL)
+--------------------------------------------------------------------------------
+  - Disparo Frontal (front_arrow)      [Legendario | Max 3]: +1 proyectil paralelo por tiro.
+  - Ricochet (ricochet)                [Legendario | Max 2]: Rebota entre enemigos (+2 saltos).
+  - Flechas Diagonales (diagonal_arrows)[Epico     | Max 2]: +2 proyectiles en angulo lateral.
+  - Disparo Perforante (piercing_shot) [Epico      | Max 2]: Atraviesa multiples enemigos (+3).
+  - Escudo Orbital (orbital_shield)    [Epico      | Max 3]: Orbes girando (2, 3, 4) que dañan.
+  - Rebote en Muros (wall_bounce)      [Raro       | Max 3]: +1 rebote en muros y pilares.
+  - Ojo de Halcon (crit_boost)         [Raro       | Max 4]: +20% probabilidad de Critico.
+  - Vampirismo (lifesteal)             [Raro       | Max 3]: Cura vida al matar cada enemigo.
+  - Furia Rapida (attack_speed)        [Comun      | Max 5]: +25% Velocidad de Ataque.
+  - Fuerza Bruta (damage_boost)        [Comun      | Max 5]: +25% Dano en la partida.
+  - Pocion Curativa (instant_heal)     [Comun      | Max 99]: Curacion instantanea +35% HP.
+
+--------------------------------------------------------------------------------
+8. PERSISTENCIA, PWA, CAPACITOR Y DESPLIEGUE
+--------------------------------------------------------------------------------
+Claves de almacenamiento (Preferences nativo en iOS, localStorage en Safari/Web):
+  - Meta progreso: neon_archero_meta_v1
+  - Partida activa: neon_archero_active_run_v1
+
+Comandos utiles (en la carpeta del proyecto):
+  npm run dev         -> Servidor local de pruebas (puerto 5173)
+  npm run build       -> Comprueba TypeScript (tsc --noEmit) y compila dist/ + PWA
+  npm run cap:sync    -> Compila y sincroniza dist/ dentro de ios/App/App/public
+  npm run cap:open:ios-> Abre el proyecto en Xcode (en macOS)
+
+Despliegue automatico:
+  Cualquier git push a la rama main dispara .github/workflows/deploy.yml y actualiza
+  automaticamente https://daniclave06.github.io/archero-neon-ios/ en ~30 segundos.
+================================================================================

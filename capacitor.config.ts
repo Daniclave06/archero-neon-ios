@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.neonpulse.archero',
-  appName: 'Neon Pulse: Archero',
+  appName: 'Instinto',
   webDir: 'dist',
   ios: {
     contentInset: 'never',

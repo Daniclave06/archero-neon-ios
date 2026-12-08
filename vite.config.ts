@@ -15,8 +15,8 @@ export default defineConfig({
         skipWaiting: true,
       },
       manifest: {
-        name: 'Neon Pulse: Archero',
-        short_name: 'Neon Pulse',
+        name: 'Instinto',
+        short_name: 'Instinto',
         description: 'Juego 2D top-down estilo Archero con progresión roguelite offline.',
         display: 'standalone',
         orientation: 'portrait',

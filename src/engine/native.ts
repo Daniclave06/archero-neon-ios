@@ -15,20 +15,20 @@ export async function initNativeViewport(): Promise<void> {
   try {
     await StatusBar.hide();
   } catch {
-    // Ignore on platforms where StatusBar hide is unsupported
+    // Ignore on web/Safari
   }
 }
 
-export async function hapticDamage(): Promise<void> {
+export async function hapticCrash(heavy = false): Promise<void> {
   if (!isNative()) return;
   try {
-    await Haptics.impact({ style: ImpactStyle.Medium });
+    await Haptics.impact({ style: heavy ? ImpactStyle.Heavy : ImpactStyle.Medium });
   } catch {
     // Ignore
   }
 }
 
-export async function hapticLevelUp(): Promise<void> {
+export async function hapticSuccess(): Promise<void> {
   if (!isNative()) return;
   try {
     await Haptics.notification({ type: NotificationType.Success });
@@ -37,16 +37,7 @@ export async function hapticLevelUp(): Promise<void> {
   }
 }
 
-export async function hapticBossKill(): Promise<void> {
-  if (!isNative()) return;
-  try {
-    await Haptics.impact({ style: ImpactStyle.Heavy });
-  } catch {
-    // Ignore
-  }
-}
-
-export async function hapticLightTap(): Promise<void> {
+export async function hapticTap(): Promise<void> {
   if (!isNative()) return;
   try {
     await Haptics.impact({ style: ImpactStyle.Light });

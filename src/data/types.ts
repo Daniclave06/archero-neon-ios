@@ -1,147 +1,105 @@
-export type WeaponId = 'pulse_rifle' | 'tactical_shotgun' | 'railgun' | 'plasma_disc';
+export type VehicleId = 'urban_coupe' | 'sport_moto' | 'armored_suv' | 'drift_supercar';
+export type GadgetId = 'nitro' | 'oil_slick' | 'emp_pulse';
+export type RimStyle = 'classic' | 'sport' | 'gold' | 'turbo';
+export type SpoilerStyle = 'none' | 'street' | 'gt' | 'twin';
+export type UpgradeKey = 'speed' | 'armor' | 'drift' | 'nitro';
 
-export type TalentId =
-  | 'max_hp'
-  | 'base_damage'
-  | 'attack_speed'
-  | 'crit_chance'
-  | 'extra_gold';
+export type GameMode = 'free' | 'daily' | 'tournament';
+export type TimeOfDay = 'day' | 'sunset' | 'night';
+export type RandomEventType = 'rush_hour' | 'gold_rush' | 'furious_cops' | 'infinite_turbo';
 
-export type RogueliteSkillId =
-  | 'front_arrow'
-  | 'diagonal_arrows'
-  | 'wall_bounce'
-  | 'piercing_shot'
-  | 'ricochet'
-  | 'attack_speed'
-  | 'damage_boost'
-  | 'crit_boost'
-  | 'orbital_shield'
-  | 'lifesteal'
-  | 'instant_heal';
+export type PoliceType = 'patrol' | 'interceptor' | 'swat' | 'military';
 
-export type EnemyType =
-  | 'chaser'
-  | 'shooter'
-  | 'shotgunner'
-  | 'sniper'
-  | 'kamikaze'
-  | 'miniboss'
-  | 'boss';
-
-export interface WorldPalette {
-  bg: string;
-  floor: string;
-  floorAlt: string;
-  grid: string;
-  wallTop: string;
-  wallFront: string;
-  pillarTop: string;
-  pillarFront: string;
-  spikeFill: string;
-  spikeStroke: string;
-  accent: string;
-  accentDark: string;
-  doorClosed: string;
-  doorOpen: string;
-}
-
-export interface WorldConfig {
-  id: number;
+export interface VehicleConfig {
+  id: VehicleId;
   name: string;
   subtitle: string;
   description: string;
   unlockCost: number;
-  difficultyScale: number;
-  goldMultiplier: number;
-  xpMultiplier: number;
-  palette: WorldPalette;
-  miniBossName: string;
-  bossName: string;
+  baseSpeed: number;
+  baseHp: number;
+  baseHandling: number; // turn rate rad/s
+  driftGrip: number; // lower = wider slide
+  mass: number;
+  width: number; // half-width or full width in world px
+  length: number;
+  canSmashBarricades: boolean;
+  isMoto: boolean;
+  defaultColor: string;
 }
 
-export interface WeaponConfig {
-  id: WeaponId;
+export interface GadgetConfig {
+  id: GadgetId;
   name: string;
   description: string;
   unlockCost: number;
-  baseUpgradeCost: number;
-  maxLevel: number;
-  baseDamage: number;
-  damagePerLevel: number;
-  fireRate: number; // shots per second
-  fireRatePerLevel: number;
-  projectileSpeed: number;
-  projectileRadius: number;
-  range: number;
-  pellets: number;
-  spreadAngle: number; // radians
-  pierce: number;
-  wallBounce: number;
-  boomerang: boolean;
-  critChanceBonus: number;
+  cooldown: number;
+  duration: number;
   color: string;
 }
 
-export interface TalentConfig {
-  id: TalentId;
-  name: string;
-  description: string;
-  icon: string;
-  maxLevel: number;
-  baseCost: number;
-  costStep: number;
-  effectPerLevel: number;
-  unit: string;
-  color: string;
+export interface VehicleTuning {
+  paint: string;
+  rims: RimStyle;
+  spoiler: SpoilerStyle;
 }
 
-export type SkillRarity = 'common' | 'rare' | 'epic' | 'legendary';
-
-export interface RogueliteSkillConfig {
-  id: RogueliteSkillId;
-  name: string;
-  description: string;
-  icon: string;
-  color: string;
-  rarity: SkillRarity;
-  maxStacks: number;
+export interface DailyRecord {
+  dateKey: string; // YYYY-MM-DD
+  bestLoot: number;
+  bestStars: number;
+  escaped: boolean;
+  attempts: number;
 }
 
-export type ObstacleKind = 'wall' | 'pillar' | 'spikes';
-
-export interface Obstacle {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  kind: ObstacleKind;
-}
-
-export interface ActiveRunState {
-  worldId: number;
-  roomIndex: number; // 1..10
-  playerHp: number;
-  playerMaxHp: number;
-  level: number;
-  xp: number;
-  xpToNext: number;
-  runCoins: number;
-  kills: number;
-  weaponId: WeaponId;
-  skills: Partial<Record<RogueliteSkillId, number>>;
-  savedAt: number;
-}
-
-export interface MetaProgress {
-  coins: number;
-  unlockedWorlds: number[]; // world IDs 1..5
-  bestRoomByWorld: Record<number, number>; // worldId -> 0..10
-  clearedWorlds: number[];
-  selectedWorld: number;
-  selectedWeapon: WeaponId;
-  unlockedWeapons: WeaponId[];
-  weaponLevels: Record<WeaponId, number>;
-  talentLevels: Record<TalentId, number>;
+export interface SaveData {
+  nickname: string;
+  plate: string;
+  bankCash: number;
+  selectedVehicle: VehicleId;
+  unlockedVehicles: VehicleId[];
+  selectedGadget: GadgetId;
+  unlockedGadgets: GadgetId[];
+  upgrades: Record<VehicleId, Record<UpgradeKey, number>>;
+  tuning: Record<VehicleId, VehicleTuning>;
+  bestLoot: number;
+  bestStars: number;
+  totalEscapes: number;
+  totalWrecks: number;
+  dailyRecord: DailyRecord | null;
   muted: boolean;
+}
+
+export interface TournamentConfig {
+  players: string[];
+  currentIndex: number;
+  seed: string;
+  vehicleId: VehicleId;
+  gadgetId: GadgetId;
+  results: TournamentPlayerResult[];
+}
+
+export interface TournamentPlayerResult {
+  playerName: string;
+  lootBanked: number;
+  escaped: boolean;
+  starsReached: number;
+  policeWrecked: number;
+}
+
+export interface RunResult {
+  mode: GameMode;
+  playerName: string;
+  vehicleId: VehicleId;
+  vehicleName: string;
+  escaped: boolean;
+  bustReason: 'wrecked' | 'arrested' | 'escaped';
+  rawLoot: number;
+  finalLoot: number;
+  maxMultiplier: number;
+  starsReached: number;
+  policeWrecked: number;
+  contractsDone: number;
+  durationSec: number;
+  seed: string;
 }

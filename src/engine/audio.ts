@@ -1,8 +1,8 @@
-import type { WeaponId } from '../data/types';
-
-class ProceduralAudio {
+class ChaseAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private sirenCooldown = 0;
+  private driftCooldown = 0;
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
@@ -23,9 +23,11 @@ class ProceduralAudio {
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return null;
+      this.ctx = new Ctx();
     }
     return this.ctx;
   }
@@ -49,11 +51,11 @@ class ProceduralAudio {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, freqStart), now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+    osc.frequency.setValueAtTime(Math.max(25, freqStart), now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(25, freqEnd), now + duration);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.008);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
@@ -62,75 +64,86 @@ class ProceduralAudio {
     osc.stop(now + duration + 0.02);
   }
 
-  public playShoot(weapon: WeaponId): void {
-    switch (weapon) {
-      case 'pulse_rifle':
-        this.tone(680, 220, 0.075, 'triangle', 0.07);
-        break;
-      case 'tactical_shotgun':
-        this.tone(240, 75, 0.13, 'sawtooth', 0.1);
-        this.tone(420, 120, 0.08, 'square', 0.05);
-        break;
-      case 'railgun':
-        this.tone(1100, 160, 0.19, 'sawtooth', 0.11);
-        this.tone(1600, 480, 0.14, 'sine', 0.07);
-        break;
-      case 'plasma_disc':
-        this.tone(480, 760, 0.11, 'sine', 0.08);
-        this.tone(320, 180, 0.12, 'triangle', 0.05);
-        break;
-    }
+  public tickCooldowns(dt: number): void {
+    if (this.sirenCooldown > 0) this.sirenCooldown = Math.max(0, this.sirenCooldown - dt);
+    if (this.driftCooldown > 0) this.driftCooldown = Math.max(0, this.driftCooldown - dt);
   }
 
-  public playHit(isCrit: boolean): void {
-    if (isCrit) {
-      this.tone(920, 1420, 0.08, 'triangle', 0.08);
-    } else {
-      this.tone(260, 140, 0.045, 'sine', 0.045);
-    }
+  public playSirenPulse(stars: number): void {
+    if (this.muted || this.sirenCooldown > 0 || stars <= 0) return;
+    this.sirenCooldown = Math.max(0.85, 2.2 - stars * 0.25);
+    this.tone(660, 920, 0.2, 'triangle', 0.04, 0);
+    this.tone(920, 620, 0.22, 'triangle', 0.04, 0.2);
   }
 
-  public playEnemyDeath(): void {
-    this.tone(290, 65, 0.14, 'sawtooth', 0.08);
+  public playDriftScreech(): void {
+    if (this.muted || this.driftCooldown > 0) return;
+    this.driftCooldown = 0.22;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const len = Math.floor(ctx.sampleRate * 0.14);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1450;
+    filter.Q.value = 4.5;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.045;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  }
+
+  public playCrash(heavy = false): void {
+    this.tone(heavy ? 150 : 210, 42, heavy ? 0.22 : 0.14, 'sawtooth', heavy ? 0.13 : 0.08);
+    this.tone(110, 35, 0.12, 'square', heavy ? 0.08 : 0.04);
   }
 
   public playExplosion(): void {
-    this.tone(150, 38, 0.28, 'sawtooth', 0.14);
-    this.tone(95, 32, 0.32, 'square', 0.09);
+    this.tone(160, 32, 0.38, 'sawtooth', 0.16);
+    this.tone(95, 28, 0.4, 'square', 0.12, 0.03);
   }
 
-  public playPlayerHurt(): void {
-    this.tone(180, 68, 0.18, 'sawtooth', 0.14);
+  public playLoot(): void {
+    this.tone(740, 1180, 0.08, 'sine', 0.07);
+    this.tone(1180, 1480, 0.09, 'triangle', 0.05, 0.06);
   }
 
-  public playPickup(isCoin: boolean): void {
-    if (isCoin) {
-      this.tone(880, 1320, 0.07, 'sine', 0.06);
-    } else {
-      this.tone(540, 810, 0.06, 'triangle', 0.045);
-    }
+  public playNearMiss(): void {
+    this.tone(480, 760, 0.09, 'triangle', 0.055);
   }
 
-  public playLevelUp(): void {
-    this.tone(440, 554, 0.12, 'triangle', 0.1, 0);
-    this.tone(554, 659, 0.12, 'triangle', 0.1, 0.09);
-    this.tone(659, 880, 0.22, 'triangle', 0.12, 0.18);
+  public playNitro(): void {
+    this.tone(180, 560, 0.28, 'sawtooth', 0.09);
   }
 
-  public playDoorOpen(): void {
-    this.tone(330, 660, 0.22, 'sine', 0.09);
-    this.tone(660, 990, 0.2, 'triangle', 0.07, 0.1);
+  public playEmp(): void {
+    this.tone(980, 180, 0.32, 'sine', 0.11);
+    this.tone(420, 90, 0.28, 'triangle', 0.08);
   }
 
-  public playBossDeath(): void {
-    this.tone(240, 42, 0.45, 'sawtooth', 0.16, 0);
-    this.tone(520, 880, 0.25, 'triangle', 0.11, 0.18);
-    this.tone(780, 1180, 0.3, 'sine', 0.1, 0.32);
+  public playJump(): void {
+    this.tone(240, 520, 0.16, 'triangle', 0.07);
+  }
+
+  public playExtractSuccess(): void {
+    this.tone(523, 659, 0.12, 'triangle', 0.1, 0);
+    this.tone(659, 784, 0.12, 'triangle', 0.1, 0.1);
+    this.tone(784, 1046, 0.25, 'triangle', 0.12, 0.2);
   }
 
   public playUiTap(): void {
-    this.tone(520, 620, 0.045, 'sine', 0.05);
+    this.tone(540, 680, 0.045, 'sine', 0.05);
   }
 }
 
-export const audio = new ProceduralAudio();
+export const audio = new ChaseAudio();

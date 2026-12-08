@@ -1,35 +1,41 @@
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
-import type { ActiveRunState, MetaProgress } from '../data/types';
+import type { SaveData, UpgradeKey, VehicleId } from '../data/types';
+import { VEHICLES } from '../data/vehicles';
 
-const META_KEY = 'neon_archero_meta_v1';
-const RUN_KEY = 'neon_archero_active_run_v1';
+const SAVE_KEY = 'fuga_extrema_save_v1';
+const memoryFallback = new Map<string, string>();
 
-// In-memory fallback if both native Preferences and Safari localStorage are restricted
-const memoryStore = new Map<string, string>();
+function defaultUpgrades(): Record<UpgradeKey, number> {
+  return { speed: 0, armor: 0, drift: 0, nitro: 0 };
+}
 
-export function createDefaultMetaProgress(): MetaProgress {
+export function createDefaultSaveData(): SaveData {
   return {
-    coins: 0,
-    unlockedWorlds: [1],
-    bestRoomByWorld: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-    clearedWorlds: [],
-    selectedWorld: 1,
-    selectedWeapon: 'pulse_rifle',
-    unlockedWeapons: ['pulse_rifle'],
-    weaponLevels: {
-      pulse_rifle: 1,
-      tactical_shotgun: 1,
-      railgun: 1,
-      plasma_disc: 1,
+    nickname: 'BANDIDO',
+    plate: 'DVS-01',
+    bankCash: 250,
+    selectedVehicle: 'urban_coupe',
+    unlockedVehicles: ['urban_coupe'],
+    selectedGadget: 'nitro',
+    unlockedGadgets: ['nitro'],
+    upgrades: {
+      urban_coupe: defaultUpgrades(),
+      sport_moto: defaultUpgrades(),
+      armored_suv: defaultUpgrades(),
+      drift_supercar: defaultUpgrades(),
     },
-    talentLevels: {
-      max_hp: 0,
-      base_damage: 0,
-      attack_speed: 0,
-      crit_chance: 0,
-      extra_gold: 0,
+    tuning: {
+      urban_coupe: { paint: VEHICLES.urban_coupe.defaultColor, rims: 'classic', spoiler: 'none' },
+      sport_moto: { paint: VEHICLES.sport_moto.defaultColor, rims: 'sport', spoiler: 'none' },
+      armored_suv: { paint: VEHICLES.armored_suv.defaultColor, rims: 'classic', spoiler: 'none' },
+      drift_supercar: { paint: VEHICLES.drift_supercar.defaultColor, rims: 'gold', spoiler: 'gt' },
     },
+    bestLoot: 0,
+    bestStars: 0,
+    totalEscapes: 0,
+    totalWrecks: 0,
+    dailyRecord: null,
     muted: false,
   };
 }
@@ -42,118 +48,78 @@ function isNative(): boolean {
   }
 }
 
-async function setItem(key: string, value: string): Promise<void> {
-  memoryStore.set(key, value);
+export async function loadSaveData(): Promise<SaveData> {
+  const defaults = createDefaultSaveData();
+  let raw: string | null = null;
 
   if (isNative()) {
     try {
-      await Preferences.set({ key, value });
+      const res = await Preferences.get({ key: SAVE_KEY });
+      raw = res.value ?? null;
     } catch {
-      // Fallback to localStorage below
+      raw = null;
     }
   }
 
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Ignore quota / Safari private mode errors
-  }
-}
-
-async function getItem(key: string): Promise<string | null> {
-  if (isNative()) {
+  if (!raw) {
     try {
-      const res = await Preferences.get({ key });
-      if (res.value !== null && res.value !== undefined) {
-        return res.value;
-      }
+      raw = window.localStorage.getItem(SAVE_KEY);
     } catch {
-      // Fallback to localStorage below
+      raw = memoryFallback.get(SAVE_KEY) ?? null;
     }
   }
 
-  try {
-    const val = window.localStorage.getItem(key);
-    if (val !== null) return val;
-  } catch {
-    // Fallback to memoryStore
-  }
-
-  return memoryStore.get(key) ?? null;
-}
-
-async function removeItem(key: string): Promise<void> {
-  memoryStore.delete(key);
-
-  if (isNative()) {
-    try {
-      await Preferences.remove({ key });
-    } catch {
-      // Fallback to localStorage below
-    }
-  }
-
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // Ignore
-  }
-}
-
-export async function loadMetaProgress(): Promise<MetaProgress> {
-  const defaults = createDefaultMetaProgress();
-  const raw = await getItem(META_KEY);
   if (!raw) return defaults;
 
   try {
-    const parsed = JSON.parse(raw) as Partial<MetaProgress>;
+    const parsed = JSON.parse(raw) as Partial<SaveData>;
+    const vehicleIds: VehicleId[] = ['urban_coupe', 'sport_moto', 'armored_suv', 'drift_supercar'];
+    const upgrades = { ...defaults.upgrades };
+    const tuning = { ...defaults.tuning };
+
+    for (const vid of vehicleIds) {
+      if (parsed.upgrades?.[vid]) {
+        upgrades[vid] = { ...defaults.upgrades[vid], ...parsed.upgrades[vid] };
+      }
+      if (parsed.tuning?.[vid]) {
+        tuning[vid] = { ...defaults.tuning[vid], ...parsed.tuning[vid] };
+      }
+    }
+
     return {
       ...defaults,
       ...parsed,
-      unlockedWorlds: Array.isArray(parsed.unlockedWorlds) && parsed.unlockedWorlds.length > 0
-        ? parsed.unlockedWorlds
-        : defaults.unlockedWorlds,
-      bestRoomByWorld: { ...defaults.bestRoomByWorld, ...(parsed.bestRoomByWorld ?? {}) },
-      clearedWorlds: Array.isArray(parsed.clearedWorlds) ? parsed.clearedWorlds : [],
-      unlockedWeapons: Array.isArray(parsed.unlockedWeapons) && parsed.unlockedWeapons.length > 0
-        ? parsed.unlockedWeapons
-        : defaults.unlockedWeapons,
-      weaponLevels: { ...defaults.weaponLevels, ...(parsed.weaponLevels ?? {}) },
-      talentLevels: { ...defaults.talentLevels, ...(parsed.talentLevels ?? {}) },
+      unlockedVehicles:
+        Array.isArray(parsed.unlockedVehicles) && parsed.unlockedVehicles.length > 0
+          ? parsed.unlockedVehicles
+          : defaults.unlockedVehicles,
+      unlockedGadgets:
+        Array.isArray(parsed.unlockedGadgets) && parsed.unlockedGadgets.length > 0
+          ? parsed.unlockedGadgets
+          : defaults.unlockedGadgets,
+      upgrades,
+      tuning,
     };
   } catch {
     return defaults;
   }
 }
 
-export async function saveMetaProgress(meta: MetaProgress): Promise<void> {
-  await setItem(META_KEY, JSON.stringify(meta));
-}
+export async function persistSaveData(data: SaveData): Promise<void> {
+  const serialized = JSON.stringify(data);
+  memoryFallback.set(SAVE_KEY, serialized);
 
-export async function loadActiveRun(): Promise<ActiveRunState | null> {
-  const raw = await getItem(RUN_KEY);
-  if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as ActiveRunState;
-    if (
-      typeof parsed.worldId === 'number' &&
-      typeof parsed.roomIndex === 'number' &&
-      parsed.roomIndex >= 1 &&
-      parsed.roomIndex <= 10 &&
-      parsed.playerHp > 0
-    ) {
-      return parsed;
-    }
-    return null;
+    window.localStorage.setItem(SAVE_KEY, serialized);
   } catch {
-    return null;
+    // Ignore Safari private browsing quota errors
   }
-}
 
-export async function saveActiveRun(run: ActiveRunState): Promise<void> {
-  await setItem(RUN_KEY, JSON.stringify(run));
-}
-
-export async function clearActiveRun(): Promise<void> {
-  await removeItem(RUN_KEY);
+  if (isNative()) {
+    try {
+      await Preferences.set({ key: SAVE_KEY, value: serialized });
+    } catch {
+      // Ignore native bridge error
+    }
+  }
 }

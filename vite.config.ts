@@ -15,15 +15,15 @@ export default defineConfig({
         skipWaiting: true,
       },
       manifest: {
-        name: 'Instinto',
-        short_name: 'Instinto',
-        description: 'Juego 2D top-down estilo Archero con progresión roguelite offline.',
+        name: 'Fuga Extrema',
+        short_name: 'Fuga Extrema',
+        description: 'Persecuciones policiales 2D arcade, extraccion de botin y retos diarios offline.',
         display: 'standalone',
         orientation: 'portrait',
         start_url: './',
         scope: './',
-        background_color: '#0b0b12',
-        theme_color: '#0b0b12',
+        background_color: '#1e293b',
+        theme_color: '#1e293b',
         icons: [
           {
             src: './icon-192.png',

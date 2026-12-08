@@ -1,12 +1,12 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.neonpulse.archero',
-  appName: 'Instinto',
+  appId: 'com.dvssystems.fugaextrema',
+  appName: 'Fuga Extrema',
   webDir: 'dist',
   ios: {
     contentInset: 'never',
-    backgroundColor: '#05070e',
+    backgroundColor: '#1e293b',
     preferredContentMode: 'mobile',
     scrollEnabled: false,
   },
